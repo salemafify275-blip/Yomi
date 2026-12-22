@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>يومي</title>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f8;--fg:#132530;--card:#fff;--line:#d5dfe5;--acc:#0f6e74;--sky:#1d5f8a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a21;--fg:#e6eef2;--card:#16262f;--line:#2a3e49;--acc:#4fc0b5;--sky:#17384f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 'IBM Plex Sans Arabic',sans-serif}
+header{background:var(--sky);color:#fff;text-align:center;padding:24px 12px;border-radius:0 0 50% 50%/0 0 28px 28px}
+#clock{font:600 3.2rem 'Reem Kufi',sans-serif}
+main{max-width:560px;margin:auto;padding:12px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:10px 14px}
+summary{font:600 1.15rem 'Reem Kufi',sans-serif;cursor:pointer}
+.row{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.row>span,.row>input{flex:1;min-width:0}
+input,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+button.on{background:var(--acc);color:var(--card)}button.no{background:#b3414b;color:#fff}
+textarea{width:100%}a{color:var(--acc)}.big{font:600 2rem 'Reem Kufi';text-align:center}
+#banner{position:sticky;top:0;background:#f2c14e;color:#132530;padding:10px;text-align:center;display:none}
+</style>
+</head>
+<body>
+<div id="banner" onclick="this.style.display='none'"></div>
+<header><div id="clock"></div><div id="date"></div><div id="wx">جاري تحديد الطقس…</div><div id="next"></div></header>
+<main id="app"></main>
+<script>
+const KEY='yomi1',$=id=>document.getElementById(id);
+const mk=a=>a.map((t,i)=>({id:'i'+i+t.slice(0,4),t}));
+let S={loc:{lat:30.23,lon:31.48},from:'22:00',to:'23:00',marks:{},time:{},run:{},log:{},goals:{},open:{prayers:true},lists:{
+adM:mk(['آية الكرسي','الإخلاص والفلق والناس (٣ مرات)','أصبحنا وأصبح الملك لله، والحمد لله','بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم (٣)','سيد الاستغفار: اللهم أنت ربي لا إله إلا أنت…','سبحان الله وبحمده (١٠٠)']),
+adE:mk(['آية الكرسي','الإخلاص والفلق والناس (٣ مرات)','أمسينا وأمسى الملك لله، والحمد لله','أعوذ بكلمات الله التامات من شر ما خلق (٣)','سيد الاستغفار: اللهم أنت ربي لا إله إلا أنت…','سبحان الله وبحمده (١٠٠)']),
+eng:[{id:'e1',t:'USA Learns',url:'https://www.usalearns.org'},{id:'e2',t:'Volka'},{id:'e3',t:'Istoria'},{id:'e4',t:'Busuu',url:'https://www.busuu.com'},{id:'e5',t:'استماع VOA',url:'https://learningenglish.voanews.com'},{id:'e6',t:'محادثة'}]}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('الحفظ فشل')}};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dk=(d=new Date())=>d.toLocaleDateString('en-CA');
+const wk=()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+1)%7);return 'w'+dk(d)};
+const period=l=>l=='gW'?wk():l=='gM'?dk().slice(0,7):dk();
+const items=l=>l[0]=='g'?(S.goals[l+period(l)]??=[1,2,3,4,5].map(i=>({id:l+i,t:''}))):S.lists[l];
+const P={Fajr:'الفجر',Dhuhr:'الظهر',Asr:'العصر',Maghrib:'المغرب',Isha:'العشاء'};
+let edit=false,shown=dk();
+
+function row(l,x){const k=period(l),m=(S.marks[k]||{})[x.id];
+const label=l[0]=='g'?`<input value="${esc(x.t)}" placeholder="اكتب هدفك" onchange="rename('${l}','${x.id}',this.value)">`
+:`<span>${/^https?:\/\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank">${esc(x.t)}</a>`:esc(x.t)}</span>`;
+return `<div class="row">${label}<button class="${m==1?'on':''}" onclick="mark('${k}','${x.id}',1)">✓</button><button class="${m==-1?'no':''}" onclick="mark('${k}','${x.id}',-1)">✗</button>${edit?`<button onclick="del('${l}','${x.id}')">حذف</button>`:''}</div>`}
+const list=l=>items(l).map(x=>row(l,x)).join('')+(edit?`<button onclick="add('${l}')">➕ إضافة</button>`:'');
+const box=(id,title,html)=>`<details ${S.open[id]?'open':''} ontoggle="S.open.${id}=this.open;save()"><summary>${title}</summary>${html}</details>`;
+const timer=(n,title)=>`<p>${title}</p><div class="big" id="t_${n}"></div><button style="width:100%" class="${S.run[n]?'no':'on'}" onclick="toggle('${n}')">${S.run[n]?'إيقاف مؤقت':'ابدأ / كمّل'}</button><p id="w_${n}"></p>`;
+
+function render(){
+const T=S.pr&&S.pr.t, log=S.log[dk()]||{};
+const pr=Object.entries(P).map(([k,n])=>row('pr',{id:k,t:n+'  '+(T?T[k]:'--:--')})).join('');
+let hours='';for(let h=6;h<24;h+=2)hours+=`<div class="row"><b>${h}–${h+2}</b><input value="${esc(log[h])}" placeholder="عملت إيه؟" onchange="(S.log['${dk()}']??={})[${h}]=this.value;save()"></div>`;
+let week='';for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dk(d),done=Object.values(S.marks[k]||{}).filter(v=>v==1).length,t=S.time[k]||{};
+week+=`<div class="row"><span>${d.toLocaleDateString('ar-EG',{weekday:'long'})}</span><span>✓ ${done}</span><span>📚 ${fmt(t.col||0)}</span><span>🇬🇧 ${fmt(t.en||0)}</span></div>`}
+$('app').innerHTML=
+box('prayers','الصلاة',pr)+
+box('adm','أذكار الصباح',list('adM'))+box('ade','أذكار المساء',list('adE'))+
+box('study','مذاكرة الكلية',timer('col','وقت المذاكرة النهارده'))+
+box('en','الإنجليزي',timer('en','وقت الإنجليزي النهارده')+list('eng'))+
+box('gd','أهداف اليوم',list('gD'))+box('gw','أهداف الأسبوع',list('gW'))+box('gm','أهداف الشهر',list('gM'))+
+box('soc','وقت السوشيال ميديا',`<p id="social"></p><div class="row">من <input type="time" value="${S.from}" onchange="S.from=this.value;save()"> إلى <input type="time" value="${S.to}" onchange="S.to=this.value;save()"></div><small>ده تذكير بس، الموقع ما يقدرش يقفل التطبيقات.</small>`)+
+box('hrs','ساعات يومي',hours)+box('wk','تقدّمي آخر ٧ أيام',week)+
+box('set','تحديث وتعديل وحفظ',`<p><button onclick="refresh()">🔄 تحديث الطقس والصلاة</button> <button onclick="edit=!edit;render()">✏️ ${edit?'إنهاء التعديل':'تعديل'}</button> <button onclick="mail()">📧 ابعت تقرير اليوم</button> <button onclick="backup()">نسخة احتياطية</button></p><textarea id="bk" rows="3" placeholder="الصق النسخة هنا للاسترجاع"></textarea><button onclick="restore()">استرجاع</button>`);
+tick()}
+
+function mark(k,id,v){const m=S.marks[k]??={};m[id]=m[id]==v?0:v;save();render()}
+function rename(l,id,v){items(l).find(x=>x.id==id).t=v;save()}
+function del(l,id){if(l=='pr')return;const a=items(l);a.splice(a.findIndex(x=>x.id==id),1);save();render()}
+function add(l){const x={id:'n'+Date.now(),t:''};if(l[0]!='g'){x.t=prompt('الاسم؟');if(!x.t)return;if(l=='eng')x.url=prompt('رابط الموقع (اختياري)')||''}items(l).push(x);save();render()}
+const total=n=>((S.time[dk()]||{})[n]||0)+(S.run[n]?Date.now()-S.run[n]:0);
+function fmt(ms){const s=Math.floor(ms/1000);return Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function toggle(n){if(S.run[n]){const d=S.time[dk(new Date(S.run[n]))]??={};d[n]=(d[n]||0)+Date.now()-S.run[n];delete S.run[n]}else S.run[n]=Date.now();save();render()}
+function notify(msg){$('banner').textContent=msg;$('banner').style.display='block';navigator.vibrate&&navigator.vibrate([300,100,300])}
+const at=hm=>{const d=new Date();d.setHours(...hm.split(':').map(Number),0,0);return d};
+let fired='';
+function tick(){const now=new Date();
+if(dk()!=shown){shown=dk();refresh();render();return}
+$('clock').textContent=now.toLocaleTimeString('ar-EG');$('date').textContent=now.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
+for(const n of ['col','en'])if($('t_'+n)){$('t_'+n).textContent=fmt(total(n))}
+const hm=now.toTimeString().slice(0,5),ok=S.from<=S.to?hm>=S.from&&hm<S.to:hm>=S.from||hm<S.to;
+if($('social'))$('social').textContent=ok?'🟢 مسموح بالسوشيال دلوقتي':'🔴 مش وقت السوشيال';
+let msg='';if(now.getMinutes()==0&&now.getHours()%3==0&&now.getHours()>8)msg='🎧 ادخل اسمع فيديو إنجليزي';
+if(S.pr){const T=S.pr.t;let n=Object.keys(P).find(k=>at(T[k])>now),d=n?at(T[n]):new Date(+at(T.Fajr)+864e5);n=n||'Fajr';
+$('next').textContent=`فاضل ${fmt(d-now)} على ${P[n]}`;
+for(const k in P)if(T[k]==hm)msg='🕌 حان وقت '+P[k];
+if(hm==new Date(+at(T.Fajr)+18e5).toTimeString().slice(0,5))msg='☀️ أذكار الصباح';
+if(hm==new Date(+at(T.Asr)+18e5).toTimeString().slice(0,5))msg='🌙 أذكار المساء'}
+if(msg&&fired!=hm+msg){fired=hm+msg;notify(msg)}}
+
+async function load(){const {lat,lon}=S.loc;
+try{const w=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature&hourly=precipitation_probability&forecast_hours=1&timezone=auto`)).json();
+$('wx').textContent=`🌡️ ${Math.round(w.current.temperature_2m)}° (محسوسة ${Math.round(w.current.apparent_temperature)}°)، احتمال المطر ${w.hourly.precipitation_probability[0]}%${S.gps?'':' — العبور (اسمح بالموقع)'}`}catch(e){$('wx').textContent='الطقس مش متاح، اتأكد من النت'}
+try{const d=dk().split('-').reverse().join('-');const j=await(await fetch(`https://api.aladhan.com/v1/timings/${d}?latitude=${lat}&longitude=${lon}&method=5`)).json();
+const t={};for(const k in P)t[k]=j.data.timings[k].slice(0,5);S.pr={t};save();render()}catch(e){notify('مواقيت الصلاة ما اتحدثتش، المعروض آخر نسخة')}}
+function refresh(){load();navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{S.loc={lat:p.coords.latitude,lon:p.coords.longitude};S.gps=1;save();load()},()=>{},{enableHighAccuracy:true,timeout:10000})}
+function mail(){const k=dk(),m=Object.values(S.marks[k]||{}),t=S.time[k]||{};
+const body=`تقرير ${k}\nعملت: ${m.filter(v=>v==1).length}\nما عملتش: ${m.filter(v=>v==-1).length}\nمذاكرة: ${fmt(t.col||0)}\nإنجليزي: ${fmt(t.en||0)}`;
+location.href='mailto:?subject='+encodeURIComponent('تقرير يومي '+k)+'&body='+encodeURIComponent(body)}
+function backup(){$('bk').value=JSON.stringify(S);$('bk').select();document.execCommand('copy');notify('اتنسخت، احفظها في إيميلك')}
+function restore(){try{const d=JSON.parse($('bk').value);if(!d.lists)throw 0;S=d;save();render()}catch(e){notify('النسخة مش صحيحة')}}
+render();refresh();setInterval(tick,1000);
+</script>
+</body>
+</html>
